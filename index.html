@@ -1093,6 +1093,11 @@
         <input class="field-input-date" id="furikyu-work-date" type="date" style="width:100%">
         <div class="work-note" style="margin-top:2px">振休の対象となる休日出勤日を選びます</div>
       </div>
+      <div id="daikyu-work-wrap" style="display:none;">
+        <label class="field-label" for="daikyu-work-date" style="display:block;margin-bottom:6px">休日出勤日（任意）</label>
+        <input class="field-input-date" id="daikyu-work-date" type="date" style="width:100%" aria-describedby="daikyu-work-hint">
+        <div class="work-note" id="daikyu-work-hint" style="margin-top:2px">休日出勤申請をしていない日も入力できます。</div>
+      </div>
       <div class="work-field">
         <div class="field-label">備考（必須）</div>
         <textarea class="work-input" id="apply-note" placeholder="理由や補足を記入してください" style="min-height:60px"></textarea>
@@ -1416,6 +1421,7 @@
       <div class="modal-row"><span class="modal-row-label">申請種別</span><span class="modal-row-value jp" id="am-type"></span></div>
       <div class="modal-row"><span class="modal-row-label">休暇時間</span><span class="modal-row-value jp" id="am-leavetime"></span></div>
       <div class="modal-row"><span class="modal-row-label">申請日</span><span class="modal-row-value" id="am-date"></span></div>
+      <div class="modal-row" id="am-daikyu-work-row" style="display:none"><span class="modal-row-label">休日出勤日</span><span class="modal-row-value" id="am-daikyu-work-date"></span></div>
       <div class="modal-row" id="am-note-row" style="display:none"><span class="modal-row-label">備考</span><span class="modal-row-value jp" id="am-note"></span></div>
     </div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:20px;line-height:1.6;">
@@ -2587,7 +2593,8 @@
     const typeSelect = document.getElementById('type-select');
     if (typeSelect) typeSelect.value = '';
     const applyTypeSelect = document.getElementById('apply-type-select');
-    if (applyTypeSelect) applyTypeSelect.value = '';
+    applyTypeSelect.value = '';
+    onApplyTypeChange(applyTypeSelect);
     document.getElementById('btn-checkin').disabled  = false;
     document.getElementById('btn-checkout').disabled = true;
     if (document.getElementById('apply-body').classList.contains('open')) toggleApply();
@@ -3320,15 +3327,15 @@
     }
   }
 
-  // 申請種別の変更：振休のときだけ「いつの振休か」を表示
+  // 振休・代休のときにそれぞれの休日出勤日欄を表示
   function onApplyTypeChange(el) {
     selectedApplyType = el.value || null;
     const wrap = document.getElementById('furikyu-work-wrap');
+    const now = new Date();
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     if (el.value === '振休') {
       wrap.style.display = 'block';
       // 後日申請対応：休日出勤日は「前月1日〜本日」まで遡って選べる
-      const now = new Date();
-      const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
       const fw = document.getElementById('furikyu-work-date');
       fw.min = fmt(new Date(now.getFullYear(), now.getMonth() - 1, 1));   // 前月1日
       fw.max = fmt(now);                                                   // 本日
@@ -3336,6 +3343,11 @@
       wrap.style.display = 'none';
       document.getElementById('furikyu-work-date').value = '';
     }
+    const isDaikyu = el.value === '代休';
+    const dw = document.getElementById('daikyu-work-date');
+    document.getElementById('daikyu-work-wrap').style.display = isDaikyu ? 'block' : 'none';
+    if (isDaikyu) dw.max = fmt(now);
+    else dw.value = '';
   }
 
   function openApplyModal() {
@@ -3364,7 +3376,8 @@
     const today = `${nowA.getFullYear()}-${String(nowA.getMonth()+1).padStart(2,'0')}-${String(nowA.getDate()).padStart(2,'0')}`;
     if (startVal < today) { showToast('本日以降の日付を選択してください'); return; }
     if (endVal < startVal) { showToast('終了日は開始日以降を選択してください'); return; }
-    const note      = document.getElementById('apply-note').value.trim();
+    const workDate = selectedApplyType === '代休' ? document.getElementById('daikyu-work-date').value : '';
+    if (workDate > today) { showToast('休日出勤日は本日以前の日付を選択してください'); return; }
     const leaveTime = document.getElementById('apply-leave-time').value;
     document.getElementById('am-type').textContent     = selectedApplyType;
     document.getElementById('am-leavetime').textContent = leaveTime;
@@ -3372,8 +3385,11 @@
       ? startVal.replace(/-/g,'/')
       : startVal.replace(/-/g,'/') + ' 〜 ' + endVal.replace(/-/g,'/');
     document.getElementById('am-date').textContent = dateStr;
+    document.getElementById('am-daikyu-work-date').textContent = workDate.replace(/-/g, '/');
+    document.getElementById('am-daikyu-work-row').style.display = workDate ? 'flex' : 'none';
     const nr = document.getElementById('am-note-row');
-    if (note) { document.getElementById('am-note').textContent = note; nr.style.display = 'flex'; } else { nr.style.display = 'none'; }
+    document.getElementById('am-note').textContent = noteVal;
+    nr.style.display = 'flex';
     document.getElementById('apply-modal').classList.add('show');
   }
 
@@ -3393,6 +3409,9 @@
     const furikyuWorkDate = (selectedApplyType === '振休')
       ? document.getElementById('furikyu-work-date').value.replace(/-/g, '/')
       : '';
+    const daikyuWorkDate = selectedApplyType === '代休'
+      ? document.getElementById('daikyu-work-date').value.replace(/-/g, '/')
+      : '';
 
     closeModal('apply-modal');
     showToast(`${finalType}の申請を送信中...`);
@@ -3409,6 +3428,7 @@
           endDate,
           note,
           furikyuWorkDate,
+          daikyuWorkDate,
         })
       });
       const data = await res.json();
@@ -3421,12 +3441,10 @@
     }
 
     const applyTypeSelect = document.getElementById('apply-type-select');
-    if (applyTypeSelect) applyTypeSelect.value = '';
+    applyTypeSelect.value = '';
+    onApplyTypeChange(applyTypeSelect);
     document.getElementById('apply-note').value = '';
     document.getElementById('apply-leave-time').value = '全休';
-    document.getElementById('furikyu-work-date').value = '';
-    document.getElementById('furikyu-work-wrap').style.display = 'none';
-    selectedApplyType = null;
   }
 
   function addHistory(label, type, time, color) {
