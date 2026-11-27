@@ -1051,7 +1051,7 @@
     </div>
     <div class="apply-body" id="apply-body">
       <div style="font-size:12px;color:var(--muted);line-height:1.6;">
-        未来日の休暇・欠勤を事前申請します。<br>申請後、上長が承認するとスプレッドシートに反映されます。
+        休暇・欠勤は5営業日前までさかのぼって申請できます。<br>上長の承認後、勤務表に反映されます。
       </div>
       <div>
         <div class="field-label" style="margin-bottom:8px">申請種別</div>
@@ -1828,8 +1828,9 @@
     const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
     const startEl = document.getElementById('apply-date-start');
     const endEl   = document.getElementById('apply-date-end');
-    startEl.min = today; startEl.value = today;
-    endEl.min   = today; endEl.value   = today;
+    const leaveToday = punchTodayInJapan_().replace(/\//g, '-');
+    startEl.min = leaveToday; startEl.value = leaveToday;
+    endEl.min   = leaveToday; endEl.value   = leaveToday;
     // 打刻修正：本日を上限（未来日は不可）
     const correctDateEl = document.getElementById('correct-date');
     correctDateEl.max   = today;
@@ -2609,6 +2610,7 @@
     body.classList.toggle('open', !open);
     chevron.classList.toggle('open', !open);
     header.classList.toggle('open', !open);
+    if (!open) refreshLeaveApplicationDates_();
   }
 
   function openPunchModal(action) {
@@ -3317,6 +3319,20 @@
     }
   }
 
+  async function refreshLeaveApplicationDates_() {
+    const today = punchTodayInJapan_().replace(/\//g, '-');
+    const start = document.getElementById('apply-date-start');
+    const end = document.getElementById('apply-date-end');
+    start.min = end.min = today;
+    try {
+      const data = await punchJsonRequest_(FORM_GAS_URL + '?action=leaveApplicationWindow', null, 8000);
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(data.earliestDate)) return;
+      start.min = end.min = data.earliestDate.replace(/\//g, '-');
+    } catch (err) {
+      // 取得できない場合も、今日以降の日付は選べる。
+    }
+  }
+
   function validateApplyDate(el) {
     if (!el.value) return;
     const d = new Date(el.value + 'T00:00:00');
@@ -3372,9 +3388,12 @@
     if (endDow   === 0 || endDow   === 6) { showToast('終了日に土日は選択できません'); document.getElementById('apply-date-end').value   = ''; return; }
     const noteVal = document.getElementById('apply-note').value.trim();
     if (!noteVal) { showToast('備考を入力してください'); return; }
-    const nowA = new Date();
-    const today = `${nowA.getFullYear()}-${String(nowA.getMonth()+1).padStart(2,'0')}-${String(nowA.getDate()).padStart(2,'0')}`;
-    if (startVal < today) { showToast('本日以降の日付を選択してください'); return; }
+    const today = punchTodayInJapan_().replace(/\//g, '-');
+    const earliestDate = document.getElementById('apply-date-start').min || today;
+    if (startVal < earliestDate) {
+      showToast(earliestDate === today ? '過去日の申請範囲を確認できません。申請欄を開き直してください' : '開始日は5営業日前以降の日付を選択してください');
+      return;
+    }
     if (endVal < startVal) { showToast('終了日は開始日以降を選択してください'); return; }
     const workDate = selectedApplyType === '代休' ? document.getElementById('daikyu-work-date').value : '';
     if (selectedApplyType === '代休' && !workDate) { showToast('代休の対象となる休日出勤日を選択してください'); return; }
@@ -3438,8 +3457,10 @@
         ? `${finalType}の申請を送信しました（${dateStr}）`
         : `⚠️ 送信エラー：${data.message}`
       );
+      if (data.status !== 'ok') return;
     } catch(err) {
       showToast('⚠️ 通信エラー。後で再送してください。');
+      return;
     }
 
     const applyTypeSelect = document.getElementById('apply-type-select');
