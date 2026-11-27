@@ -1094,9 +1094,9 @@
         <div class="work-note" style="margin-top:2px">振休の対象となる休日出勤日を選びます</div>
       </div>
       <div id="daikyu-work-wrap" style="display:none;">
-        <label class="field-label" for="daikyu-work-date" style="display:block;margin-bottom:6px">休日出勤日（任意）</label>
-        <input class="field-input-date" id="daikyu-work-date" type="date" style="width:100%" aria-describedby="daikyu-work-hint">
-        <div class="work-note" id="daikyu-work-hint" style="margin-top:2px">休日出勤申請をしていない日も入力できます。</div>
+        <label class="field-label" for="daikyu-work-date" style="display:block;margin-bottom:6px">休日出勤日（必須）</label>
+        <input class="field-input-date" id="daikyu-work-date" type="date" style="width:100%" aria-describedby="daikyu-work-hint" required>
+        <div class="work-note" id="daikyu-work-hint" style="margin-top:2px">代休の対象となる休日出勤日を選びます。</div>
       </div>
       <div class="work-field">
         <div class="field-label">備考（必須）</div>
@@ -3377,7 +3377,9 @@
     if (startVal < today) { showToast('本日以降の日付を選択してください'); return; }
     if (endVal < startVal) { showToast('終了日は開始日以降を選択してください'); return; }
     const workDate = selectedApplyType === '代休' ? document.getElementById('daikyu-work-date').value : '';
+    if (selectedApplyType === '代休' && !workDate) { showToast('代休の対象となる休日出勤日を選択してください'); return; }
     if (workDate > today) { showToast('休日出勤日は本日以前の日付を選択してください'); return; }
+    if (workDate && workDate >= startVal) { showToast('休日出勤日は代休の開始日より前の日付を選択してください'); return; }
     const leaveTime = document.getElementById('apply-leave-time').value;
     document.getElementById('am-type').textContent     = selectedApplyType;
     document.getElementById('am-leavetime').textContent = leaveTime;
